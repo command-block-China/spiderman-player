@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#0b0d10">
 <link rel="preconnect" href="https://github.com">
 <link rel="preconnect" href="https://objects.githubusercontent.com" crossorigin>
+<script src="https://fastly.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
 <title>蜘蛛侠：崭新年之日</title>
 <style>
   :root{
@@ -102,7 +103,7 @@
   <header>
     <h1>蜘蛛侠：崭新年之日</h1>
     <span class="meta">在线播放器</span>
-    <span class="badge">MP4 · 1080p</span>
+    <span class="badge">HLS · 1080p</span>
     <span class="badge buf" id="bufStatus">缓存中 0:00</span>
   </header>
 
@@ -153,7 +154,7 @@
           </div>
         </div>
       </div>
-      <div class="empty-note" id="note" hidden>视频源全部不可用。在脚本顶部 `VIDEO_SRCS` 数组里填入可公网访问的 MP4 直链即可。</div>
+      <div class="empty-note" id="note" hidden>视频源全部不可用，请检查网络后刷新。</div>
     </div>
   </main>
 
@@ -162,14 +163,20 @@
   </footer>
 
 <script>
-  // 视频源列表：按顺序加载，第一个连不上会自动切下一个。
-  // 镜像优先提速，原始 Release 直链兜底；将来加国内对象存储 / R2 直链，往下追加一条即可。
+  // HLS 分片清单：镜像优先提速，原始 Release 直链兜底。
+  const HLS_M3U8 = "https://github.com/command-block-China/spiderman-player/releases/download/v3/index.m3u8";
+  const HLS_SRCS = [
+    "https://xsadwsd.kdns.fr/" + HLS_M3U8,
+    "https://gh-proxy.com/" + HLS_M3U8,
+    HLS_M3U8
+  ];
+  // 回退：整片 MP4（v2），HLS 不可用或全部失败时使用。
   const RAW_SRC = "https://github.com/command-block-China/spiderman-player/releases/download/v2/spider-man.mp4";
-  const VIDEO_SRCS = [
-    "https://xsadwsd.kdns.fr/" + RAW_SRC, // 公共镜像加速（支持拖动、带跨域头）
-    "https://gh-proxy.com/" + RAW_SRC,   // 备用镜像
-    RAW_SRC                              // 原始 Release 直链兜底
-  ].filter(Boolean);
+  const MP4_SRCS = [
+    "https://xsadwsd.kdns.fr/" + RAW_SRC,
+    "https://gh-proxy.com/" + RAW_SRC,
+    RAW_SRC
+  ];
 
   const player   = document.getElementById('player');
   const wrap     = document.getElementById('wrap');
@@ -306,33 +313,73 @@
   player.addEventListener('volumechange', syncVolume);
 
   // ===== 多源容错：当前源失败 / 卡住超时自动切下一条 =====
+  let hls = null;
   let srcIndex = -1;
   let srcTimer = null;
+  let activeVideoSrcs = MP4_SRCS;
+
   function clearSrcTimer() { if (srcTimer) { clearTimeout(srcTimer); srcTimer = null; } }
+  function destroyHls() { if (hls) { hls.destroy(); hls = null; } }
+
   function loadNextSource() {
     srcIndex++;
-    if (srcIndex >= VIDEO_SRCS.length) {
+    if (srcIndex >= activeVideoSrcs.length) {
       clearSrcTimer();
       overlay.hidden = true;
       note.hidden = false;
       return;
     }
     clearSrcTimer();
-    player.src = VIDEO_SRCS[srcIndex];
+    player.src = activeVideoSrcs[srcIndex];
     player.load();
     // 兜底：6 秒内没拿到元数据/数据，视为连接卡住，主动切下一条
     srcTimer = setTimeout(() => {
       if (player.readyState < 1) loadNextSource();
     }, 6000);
   }
+
+  // 原生 HLS（Safari 等）：直接走 video src 多源
+  function startNativeHls() {
+    activeVideoSrcs = HLS_SRCS;
+    loadNextSource();
+  }
+
+  // hls.js 加载 HLS，网络失败依次换源，全部失败回退 MP4
+  function startHls(idx) {
+    destroyHls();
+    hls = new Hls({ maxBufferLength: 30, backBufferLength: 30 });
+    hls.on(Hls.Events.MANIFEST_PARSED, () => { player.play().catch(() => {}); });
+    hls.on(Hls.Events.ERROR, (e, data) => {
+      if (!data.fatal) return;
+      if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+        if (idx + 1 < HLS_SRCS.length) startHls(idx + 1);
+        else startMp4();
+      } else {
+        destroyHls();
+        startMp4();
+      }
+    });
+    hls.loadSource(HLS_SRCS[idx]);
+    hls.attachMedia(player);
+  }
+
+  function startMp4() {
+    destroyHls();
+    activeVideoSrcs = MP4_SRCS;
+    srcIndex = -1;
+    loadNextSource();
+  }
+
   player.addEventListener('loadedmetadata', clearSrcTimer);
   player.addEventListener('playing', clearSrcTimer);
   player.addEventListener('error', loadNextSource);
-  if (VIDEO_SRCS.length === 0) {
-    overlay.hidden = true;
-    note.hidden = false;
+
+  if (window.Hls && Hls.isSupported()) {
+    startHls(0);
+  } else if (player.canPlayType('application/vnd.apple.mpegurl')) {
+    startNativeHls();
   } else {
-    loadNextSource();
+    startMp4();
   }
 </script>
 </body>

@@ -163,10 +163,12 @@
 
 <script>
   // 视频源列表：按顺序加载，第一个连不上会自动切下一个。
-  // 将来换到国内对象存储 / R2 等任意 MP4 直链，只需在下面追加一条，网页自动容错。
+  // 镜像优先提速，原始 Release 直链兜底；将来加国内对象存储 / R2 直链，往下追加一条即可。
+  const RAW_SRC = "https://github.com/command-block-China/spiderman-player/releases/download/v2/spider-man.mp4";
   const VIDEO_SRCS = [
-    "https://github.com/command-block-China/spiderman-player/releases/download/v2/spider-man.mp4",
-    "" // 备用源：填其他公网 MP4 直链即可，留空自动跳过
+    "https://xsadwsd.kdns.fr/" + RAW_SRC, // 公共镜像加速（支持拖动、带跨域头）
+    "https://gh-proxy.com/" + RAW_SRC,   // 备用镜像
+    RAW_SRC                              // 原始 Release 直链兜底
   ].filter(Boolean);
 
   const player   = document.getElementById('player');
@@ -303,18 +305,28 @@
   player.addEventListener('timeupdate', updateUI);
   player.addEventListener('volumechange', syncVolume);
 
-  // ===== 多源容错：当前源失败自动切下一条 =====
+  // ===== 多源容错：当前源失败 / 卡住超时自动切下一条 =====
   let srcIndex = -1;
+  let srcTimer = null;
+  function clearSrcTimer() { if (srcTimer) { clearTimeout(srcTimer); srcTimer = null; } }
   function loadNextSource() {
     srcIndex++;
     if (srcIndex >= VIDEO_SRCS.length) {
+      clearSrcTimer();
       overlay.hidden = true;
       note.hidden = false;
       return;
     }
+    clearSrcTimer();
     player.src = VIDEO_SRCS[srcIndex];
     player.load();
+    // 兜底：6 秒内没拿到元数据/数据，视为连接卡住，主动切下一条
+    srcTimer = setTimeout(() => {
+      if (player.readyState < 1) loadNextSource();
+    }, 6000);
   }
+  player.addEventListener('loadedmetadata', clearSrcTimer);
+  player.addEventListener('playing', clearSrcTimer);
   player.addEventListener('error', loadNextSource);
   if (VIDEO_SRCS.length === 0) {
     overlay.hidden = true;

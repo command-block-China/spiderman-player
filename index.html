@@ -76,7 +76,7 @@
   <main>
     <div class="stage">
       <div class="video-wrap" id="wrap">
-        <video id="player" muted controls playsinline preload="auto"></video>
+        <video id="player" muted autoplay controls playsinline preload="auto"></video>
         <div class="buffer-bar"><i id="bufBar"></i></div>
         <div class="wait-hint" id="waitHint" hidden>缓冲中…</div>
         <div class="overlay" id="overlay">
@@ -120,8 +120,7 @@
     note.hidden = false;
   }
 
-  let started = false;   // 是否已开始正式播放
-  let unlocked = false;  // 用户是否手动点过遮罩（强制播放，不再等预缓存）
+  let unlocked = false;  // 用户是否手动点过遮罩（强制解除缓存引导）
 
   function fmt(sec) {
   if (!isFinite(sec)) return '0:00';
@@ -141,6 +140,8 @@
     return 0;
   }
 
+  function reveal() { overlay.hidden = true; }
+
   function updateBuffer() {
     const dur = player.duration || 0;
     const end = bufferedEnd();
@@ -149,29 +150,22 @@
     overlayBuf.style.width = pct + '%';
     bufStatus.textContent = '已缓冲 ' + fmt(end) + ' / ' + fmt(dur);
 
-    // 预缓存达标：自动进入播放
-    if (!started && !unlocked && dur > 0 && end >= Math.min(PRELOAD_SECONDS, dur)) {
-      startPlay();
+    // 预缓存达标：淡出引导遮罩
+    if (!unlocked && dur > 0 && end >= Math.min(PRELOAD_SECONDS, dur)) {
+      reveal();
     }
     // 遮罩内显示预缓存进度
-    if (!started && !unlocked) {
+    if (!unlocked) {
       overlayBufTip.textContent = '正在预缓存前 ' + PRELOAD_SECONDS + ' 秒（' + fmt(end) + ' / ' + fmt(Math.min(PRELOAD_SECONDS, dur)) + '）';
     }
   }
 
-  function startPlay() {
-    started = true;
-    player.play().catch(() => {});
-    overlay.hidden = true;
-  }
-
   overlay.addEventListener('click', () => {
-    unlocked = true;   // 用户强制播放，不等预缓存
-    startPlay();
+    unlocked = true;   // 用户强制解除，不等预缓存
+  reveal();
   });
 
-  player.addEventListener('play', () => { overlay.hidden = true; });
-  player.addEventListener('pause', () => { if (!player.ended && !started) overlay.hidden = false; });
+  player.addEventListener('play', reveal);
   player.addEventListener('waiting', () => { waitHint.hidden = false; });
   player.addEventListener('playing', () => { waitHint.hidden = true; });
   player.addEventListener('canplay', () => { waitHint.hidden = true; });

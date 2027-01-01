@@ -109,7 +109,7 @@
   <main>
     <div class="stage">
       <div class="video-wrap" id="wrap">
-        <video id="player" muted autoplay playsinline preload="auto" poster="poster.jpg" src="https://github.com/command-block-China/spiderman-player/releases/download/v2/spider-man.mp4"></video>
+        <video id="player" muted autoplay playsinline preload="auto" poster="poster.jpg"></video>
 
         <div class="wait-hint" id="waitHint" hidden>缓冲中…</div>
 
@@ -153,7 +153,7 @@
           </div>
         </div>
       </div>
-      <div class="empty-note" id="note" hidden>视频地址未配置。把下面 `VIDEO_SRC` 替换为可公网访问的 MP4 直链即可。</div>
+      <div class="empty-note" id="note" hidden>视频源全部不可用。在脚本顶部 `VIDEO_SRCS` 数组里填入可公网访问的 MP4 直链即可。</div>
     </div>
   </main>
 
@@ -162,8 +162,12 @@
   </footer>
 
 <script>
-  // 视频直链：已写在上方 <video src>，这里仅作说明（GitHub Release 附件外链）
-  const VIDEO_SRC = "https://github.com/command-block-China/spiderman-player/releases/download/v2/spider-man.mp4";
+  // 视频源列表：按顺序加载，第一个连不上会自动切下一个。
+  // 将来换到国内对象存储 / R2 等任意 MP4 直链，只需在下面追加一条，网页自动容错。
+  const VIDEO_SRCS = [
+    "https://github.com/command-block-China/spiderman-player/releases/download/v2/spider-man.mp4",
+    "" // 备用源：填其他公网 MP4 直链即可，留空自动跳过
+  ].filter(Boolean);
 
   const player   = document.getElementById('player');
   const wrap     = document.getElementById('wrap');
@@ -188,11 +192,6 @@
   const iconMute = document.getElementById('iconMute');
   const volInput = document.getElementById('vol');
   const btnFull  = document.getElementById('btnFull');
-
-  if (!VIDEO_SRC) {
-    overlay.hidden = true;
-    note.hidden = false;
-  }
 
   let unlocked = false;
   let seeking = false;
@@ -303,6 +302,26 @@
   player.addEventListener('progress', updateUI);
   player.addEventListener('timeupdate', updateUI);
   player.addEventListener('volumechange', syncVolume);
+
+  // ===== 多源容错：当前源失败自动切下一条 =====
+  let srcIndex = -1;
+  function loadNextSource() {
+    srcIndex++;
+    if (srcIndex >= VIDEO_SRCS.length) {
+      overlay.hidden = true;
+      note.hidden = false;
+      return;
+    }
+    player.src = VIDEO_SRCS[srcIndex];
+    player.load();
+  }
+  player.addEventListener('error', loadNextSource);
+  if (VIDEO_SRCS.length === 0) {
+    overlay.hidden = true;
+    note.hidden = false;
+  } else {
+    loadNextSource();
+  }
 </script>
 </body>
 </html>

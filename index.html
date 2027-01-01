@@ -348,8 +348,10 @@
   function startHls(idx) {
     destroyHls();
     hls = new Hls({ maxBufferLength: 30, backBufferLength: 30 });
+    window.__hls = hls;
     hls.on(Hls.Events.MANIFEST_PARSED, () => { player.play().catch(() => {}); });
     hls.on(Hls.Events.ERROR, (e, data) => {
+      window.__hlsErr = { type: data.type, details: data.details, fatal: data.fatal, reason: data.reason };
       if (!data.fatal) return;
       if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
         if (idx + 1 < HLS_SRCS.length) startHls(idx + 1);
